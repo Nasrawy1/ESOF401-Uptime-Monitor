@@ -1,0 +1,22 @@
+loki.source.file "uptime_logs" {
+  targets = [
+    {
+      __path__ = "/var/log/uptime/*.log",
+      job      = "uptime-monitor",
+      service  = "uptime-monitor",
+    },
+  ]
+
+  file_match {
+    enabled     = true
+    sync_period = "5s"
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

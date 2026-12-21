@@ -1,7 +1,9 @@
 import logging
 import json
 import sys
+import os
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
 
 
 logger = logging.getLogger("uptime-monitor")
@@ -9,9 +11,26 @@ logger.setLevel(logging.INFO)
 logger.propagate = False
 
 if not logger.handlers:
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(logging.Formatter("%(message)s"))
-    logger.addHandler(handler)
+    formatter = logging.Formatter("%(message)s")
+
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler.setFormatter(formatter)
+    logger.addHandler(console_handler)
+
+    log_file = os.getenv("LOG_FILE")
+
+    if log_file:
+        os.makedirs(os.path.dirname(log_file), exist_ok=True)
+
+        file_handler = RotatingFileHandler(
+            log_file,
+            maxBytes=5_000_000,
+            backupCount=3,
+            encoding="utf-8"
+        )
+
+        file_handler.setFormatter(formatter)
+        logger.addHandler(file_handler)
 
 
 def log_check(result):

@@ -3,6 +3,10 @@ services:
     build: .
     ports:
       - "127.0.0.1:8001:8000"
+    environment:
+      LOG_FILE: /var/log/uptime/app.log
+    volumes:
+      - app_logs:/var/log/uptime
     restart: unless-stopped
 
   prometheus:
@@ -23,10 +27,40 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./monitoring/loki-source.yml:/etc/grafana/provisioning/datasources/loki.yml:ro
     depends_on:
       - prometheus
+      - loki
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.0
+    ports:
+      - "127.0.0.1:3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./monitoring/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/tmp
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:latest
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - app_logs:/var/log/uptime:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - app
+      - loki
     restart: unless-stopped
 
 volumes:
   prometheus_data:
   grafana_data:
+  loki_data:
+  alloy_data:
+  app_logs:
