@@ -1,0 +1,11 @@
+apiVersion: 1
+providers:
+  - name: esof401
+    orgId: 1
+    folder: ESOF401
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/esof401

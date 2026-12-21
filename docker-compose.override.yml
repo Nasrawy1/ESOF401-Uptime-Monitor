@@ -1,0 +1,6 @@
+services:
+  grafana:
+    volumes:
+      - ./monitoring/prometheus-source.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./monitoring/dashboard-provider.yml:/etc/grafana/provisioning/dashboards/esof401.yml:ro
+      - ./monitoring/dashboards:/etc/grafana/esof401:ro
