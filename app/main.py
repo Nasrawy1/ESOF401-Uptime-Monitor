@@ -2,9 +2,12 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
+from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+
 from app.monitor import check_website
 from app.logger import log_check
+from app.metrics import update_metrics
 
 
 WEBSITE_URL = "https://example.com"
@@ -26,6 +29,8 @@ async def automatic_monitor():
         latest_result = result
 
         log_check(result)
+
+        update_metrics(result)
 
         await asyncio.sleep(CHECK_INTERVAL)
 
@@ -69,3 +74,11 @@ def get_status():
         return {"status": "Waiting for first check"}
 
     return latest_result
+
+
+@app.get("/metrics")
+def metrics():
+    return Response(
+        content=generate_latest(),
+        headers={"Content-Type": CONTENT_TYPE_LATEST}
+    )
