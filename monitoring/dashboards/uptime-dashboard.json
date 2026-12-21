@@ -273,7 +273,7 @@
                         "editorMode": "code",
                         "expr": "website_checks_total",
                         "legendFormat": "{{url}}",
-                        "range": true
+                        "range": false, "instant": true
                       }
                     },
                     "refId": "A",
@@ -359,7 +359,7 @@
                         "editorMode": "code",
                         "expr": "website_failures_total",
                         "legendFormat": "{{url}}",
-                        "range": true
+                        "range": false, "instant": true
                       }
                     },
                     "refId": "A",
