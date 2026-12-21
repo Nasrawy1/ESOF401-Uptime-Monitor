@@ -5,6 +5,16 @@ Mohammed Alnasrawi · 20232022008
 
 This FastAPI service checks `https://example.com` at startup and waits 30 seconds after each check before starting the next one. Grafana displays availability, response time, checks and failures. Loki stores the JSON logs so you can investigate a failed check.
 
+## Use the website monitor
+
+After startup, open [Uptime Monitor](http://localhost:8001/), enter `www.google.com` and choose **Start monitoring**. The server checks one site immediately and waits 30 seconds after each result. Closing the tab leaves monitoring active. **Stop** cancels scheduled checks and retains the last session in the UI. Starting again resets the session for all tabs. Restarting the app restores example.com.
+
+Uptime is the percentage of successful checks in this session. The timeline shows up to 40 checks. Earlier URLs may remain in Prometheus history and Loki. Allow a scrape and dashboard refresh after switching.
+
+Use public HTTP or HTTPS sites on standard ports. Bare hostnames use HTTPS. Redirects count as responses and are not followed. Credentials, query strings, fragments and private addresses are rejected. Do not put secrets in paths. Keep this single-worker demo on loopback. Its controls are shared and unauthenticated.
+
+`GET /monitor` returns the session. `POST /monitor` accepts JSON such as `{"url":"www.google.com"}`. `DELETE /monitor` stops the scheduler. [Control tests](tests/test_controls.py) cover target changes, stopping, DNS validation and request handling.
+
 ## Run the project
 
 Use Git and Docker Desktop with Linux containers, or Docker Engine with Compose. Start Docker and make sure local ports 8001, 9090, 3000 and 3100 are free. The first build needs internet access. The monitor also needs outbound HTTPS access to the target.
@@ -12,7 +22,7 @@ Use Git and Docker Desktop with Linux containers, or Docker Engine with Compose.
 Run these commands in PowerShell from the directory where you want to clone the repository.
 
 ```powershell
-git clone https://github.com/Nasrawy1/ESOF401-Uptime-Monitor.git
+git clone --branch feature/monitor-ui https://github.com/Nasrawy1/ESOF401-Uptime-Monitor.git
 Set-Location ESOF401-Uptime-Monitor
 docker compose config -q
 docker compose up -d --build
@@ -58,8 +68,8 @@ Use [Swagger UI](http://localhost:8001/docs) to try the endpoints. [GET /check](
 | --- | --- | --- |
 | Website Status | `website_up` | 1 for ONLINE, 0 for OFFLINE |
 | Response Time | `website_response_time_seconds * 1000` | Milliseconds, with a gap when no response was received |
-| Total Checks | `website_checks_total` | Scheduled checks since this application process started |
-| Total Failures | `website_failures_total` | Failed scheduled checks since this process started |
+| Total Checks | `website_checks_total` | Scheduled checks in the current session |
+| Total Failures | `website_failures_total` | Failed scheduled checks in the current session |
 
 The counters reset when the app restarts. Prometheus retains older samples in its own volume. Changing the time range changes the visible history, not the starting point of the counters.
 
@@ -120,7 +130,7 @@ The [GitHub Actions workflow](.github/workflows/ci.yml) runs on pushes and pull 
 
 ## Configuration and troubleshooting
 
-- **Change the target** in [app/main.py](app/main.py) with `WEBSITE_URL`, then run `docker compose up -d --build app`.
+- **Change the target** in the [monitor](http://localhost:8001/) without rebuilding Docker.
 - **Missing dashboard** — check [the provider](monitoring/dashboard-provider.yml), [dashboard JSON](monitoring/dashboards/uptime-dashboard.json) and [Prometheus source](monitoring/prometheus-source.yml). Run `docker compose logs --tail 50 grafana` to check provisioning.
 - **Empty charts** — check [the scrape target](monitoring/prometheus.yml). Containers reach the app at `app:8000`. The host uses port 8001.
 - **Missing logs** — run `docker compose exec app tail -5 /var/log/uptime/app.log` and `docker compose logs --tail 30 alloy`. [Alloy](monitoring/config.alloy) scans the shared directory every five seconds so it can discover a file created after startup. Check [Loki storage](monitoring/loki-config.yml) and [the Grafana connection](monitoring/loki-source.yml) if the file has entries but Explore is empty.
