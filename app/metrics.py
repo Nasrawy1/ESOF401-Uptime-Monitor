@@ -45,3 +45,8 @@ def update_metrics(result):
         )
     else:
         website_response_time.labels(url=url).set(float("nan"))
+
+def clear_target():
+    for metric in (website_up, website_response_time, website_checks_total,
+                   website_failures_total):
+        metric.clear()

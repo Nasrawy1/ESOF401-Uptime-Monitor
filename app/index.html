@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uptime Monitor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f8;color:#142e38;font:15px/1.5 system-ui,sans-serif}
+main,nav{max-width:1080px;margin:auto;padding:0 24px}
+header{background:white;border-bottom:1px solid #dce5e7}
+nav,.row,form,.brand{display:flex;align-items:center;gap:12px}
+nav{height:76px}.brand{font-size:19px;letter-spacing:-.6px;margin-right:auto}
+a{color:#32616c;text-decoration:none;font-size:14px}a:hover{text-decoration:underline}
+h1{font-size:clamp(26px,4vw,36px);letter-spacing:-1.4px;margin:34px 0 14px}
+input,button{font:inherit;border-radius:10px;padding:14px 18px}
+input{border:1px solid #bfcdd1;flex:1;min-width:0;color:inherit}
+button{border:1px solid #125951;background:#125951;color:white;font-weight:600;cursor:pointer}
+button:hover{filter:brightness(1.12)}button:disabled{opacity:.55;cursor:wait}
+#stop{background:white;border-color:#cbd8dc;color:#335362}
+small,p{color:#58707b;font-size:14px}p{margin:9px 0 23px}
+#error{color:#a12135;font-weight:600}
+section,article{background:white;border:1px solid #dae5e7;border-radius:16px;padding:22px}
+section{background:#0d343c;color:white;border:0;padding:26px 30px}
+section small{color:#acccd0}#target{font-size:23px;font-weight:600;overflow-wrap:anywhere;letter-spacing:-.5px}
+#badge{font-size:13px;font-weight:700;padding:6px 13px;border-radius:24px;background:#28505a;color:#d7e9eb;white-space:nowrap}
+#badge.up{background:#12584c;color:#78f4bd}#badge.down{background:#652f3c;color:#ffbdc4}
+.row{justify-content:space-between;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+strong{display:block;font-size:clamp(22px,3vw,31px);letter-spacing:-1px;font-weight:600;margin-top:6px}
+h2{font-size:18px;margin:0;letter-spacing:-.4px}
+#bars{display:flex;gap:4px;margin:20px 0 9px}
+#bars i{height:38px;flex:1;border-radius:4px;background:#e6eef0}
+#bars .up{background:#13997c}#bars .down{background:#d54658}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+th,td{padding:12px 0;border-bottom:1px solid #e6eef0}
+th{font-weight:500;color:#58707b}td:last-child,th:last-child{text-align:right}
+td.up{color:#087461}td.down{color:#b22438}
+footer{margin:18px 0 32px}
+@media(max-width:680px){
+main,nav{padding:0 14px}form{flex-wrap:wrap}input{flex-basis:100%}button{flex:auto}
+.stats{grid-template-columns:1fr 1fr;gap:10px}article,section{padding:16px}
+.brand{font-size:16px}nav a{font-size:12px}#target{font-size:18px}
+#bars{gap:2px}table,small{font-size:12px}h1{margin-top:20px}
+}
+</style>
+<header><nav>
+<b class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+<rect width="36" height="36" rx="10" fill="#125951"/>
+<path d="M5 19h7l4-10 5 18 4-8h6" stroke="#84f8c7" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>Uptime Monitor</b>
+<a href="http://localhost:3000/d/esof401-uptime" target="_blank" rel="noopener">Grafana</a>
+<a href="/docs">API docs</a>
+</nav></header>
+<main>
+<h1>Website overview</h1>
+<form id="control">
+<input id="url" aria-label="Website URL" required maxlength="2048" placeholder="www.google.com" autocapitalize="off" spellcheck="false">
+<button id="start">Start monitoring</button>
+<button id="stop" type="button" hidden>Stop</button>
+</form>
+<p>Enter a public website. Starting a new session resets the counters. URLs appear in logs and metrics.</p>
+<p id="error" role="alert" hidden></p>
+<section class="row">
+<div><small id="caption">Current target</small><div id="target">Connecting…</div></div>
+<span id="badge" role="status">Waiting</span>
+</section>
+<div class="stats">
+<article><small>Uptime · session</small><strong id="uptime">—</strong></article>
+<article><small>Response time</small><strong id="latency">—</strong></article>
+<article><small>Total checks</small><strong id="checks">—</strong></article>
+<article><small>Failures</small><strong id="failures">—</strong></article>
+</div>
+<article>
+<div class="row"><h2>Check history</h2><small id="frequency"></small></div>
+<div id="bars" aria-label="Last 40 checks, oldest first"></div>
+<div class="row"><small>Last 40 checks</small><small>Latest →</small></div>
+<table><thead><tr><th>Local time</th><th>Status</th><th>HTTP</th><th>Response</th></tr></thead>
+<tbody id="rows"></tbody></table>
+</article>
+<footer><small id="updated"></small></footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const ms = n => n == null ? '—' : n + ' ms';
+const time = r => new Date(r.checked_at).toLocaleTimeString();
+let busy = false, revision = 0, initialized = false;
+function render(data){
+  const {url,running,checks,failures,history,interval} = data;
+  const last = history.at(-1);
+  if(!initialized && !el('url').value) el('url').value = url;
+  initialized = true;
+  el('target').textContent = url;
+  el('stop').hidden = !running;
+  el('caption').textContent = running ? 'Monitoring' : 'Last session';
+  el('badge').textContent = !running ? 'Stopped' : !last ? 'Checking…' :
+    last.status === 'UP' ? '● Online' : '● Offline';
+  el('badge').className = running && last ? last.status.toLowerCase() : '';
+  el('frequency').textContent = running ? interval+'s between checks' : 'Monitoring stopped';
+  el('uptime').textContent = checks ? ((checks-failures)*100/checks).toFixed(2)+'%' : '—';
+  el('latency').textContent = ms(last?.response_time_ms);
+  el('checks').textContent = checks;
+  el('failures').textContent = failures;
+  el('bars').replaceChildren();
+  for(let i = history.length-40; i<history.length; i++){
+    const bar = document.createElement('i'), item = history[i];
+    if(item){
+      bar.className = item.status.toLowerCase();
+      bar.title = time(item)+' · '+item.status+' · '+ms(item.response_time_ms);
+    }
+    el('bars').append(bar);
+  }
+  el('rows').replaceChildren();
+  for(const item of history.slice(-6).reverse()){
+    const row = el('rows').insertRow();
+    const status = item.status;
+    for(const value of [time(item),status,item.status_code ?? '—',item.error || ms(item.response_time_ms)]){
+      row.insertCell().textContent = value;
+    }
+    row.cells[1].className = status.toLowerCase();
+  }
+  el('updated').textContent = last ? 'Last checked '+new Date(last.checked_at).toLocaleString() : 'No checks recorded yet.';
+}
+async function request(method){
+  const options = {method,cache:'no-store',signal:AbortSignal.timeout(10000)};
+  if(method==='POST'){
+    options.headers = {'Content-Type':'application/json'};
+    options.body = JSON.stringify({url:el('url').value});
+  }
+  const response = await fetch('/monitor',options);
+  const data = await response.json();
+  if(!response.ok) throw new Error(data.detail || 'Request failed');
+  return data;
+}
+async function change(method){
+  if(busy) return;
+  revision++;
+  busy = el('start').disabled = el('stop').disabled = true;
+  el('error').hidden = true;
+  try{
+    const data = await request(method);
+    render(data);
+    el('url').value = data.url;
+  }catch(e){
+    el('error').textContent = e.message;
+    el('error').hidden = false;
+  }finally{
+    busy = el('start').disabled = el('stop').disabled = false;
+  }
+}
+el('control').onsubmit = event => {event.preventDefault(); change('POST');};
+el('stop').onclick = () => change('DELETE');
+async function poll(){
+  const version = revision;
+  if(!busy){
+    try{
+      const data = await request('GET');
+      if(version===revision) render(data);
+    }catch{
+      if(version===revision){
+        el('badge').className = '';
+        el('badge').textContent = 'Disconnected';
+        el('updated').textContent = 'Cannot reach the monitor. Retrying…';
+      }
+    }
+  }
+  setTimeout(poll,2500);
+}
+poll();
+</script>
+</html>
