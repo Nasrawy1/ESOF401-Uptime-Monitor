@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI
 from app.monitor import check_website
+from app.logger import log_check
 
 
 WEBSITE_URL = "https://example.com"
@@ -24,7 +25,7 @@ async def automatic_monitor():
 
         latest_result = result
 
-        print(f"Automatic check: {result}")
+        log_check(result)
 
         await asyncio.sleep(CHECK_INTERVAL)
 
