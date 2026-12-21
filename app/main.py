@@ -1,11 +1,51 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime, timezone
+
 from fastapi import FastAPI
 from app.monitor import check_website
+
+
+WEBSITE_URL = "https://example.com"
+CHECK_INTERVAL = 30
+
+latest_result = {}
+
+
+async def automatic_monitor():
+    global latest_result
+
+    while True:
+        result = await check_website(WEBSITE_URL)
+
+        result["checked_at"] = datetime.now(
+            timezone.utc
+        ).isoformat()
+
+        latest_result = result
+
+        print(f"Automatic check: {result}")
+
+        await asyncio.sleep(CHECK_INTERVAL)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(automatic_monitor())
+
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(
     title="Website Uptime Monitor",
     description="A simple website availability monitoring system",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 
@@ -19,4 +59,12 @@ def health_check():
 
 @app.get("/check")
 async def check():
-    return await check_website("https://example.com")
+    return await check_website(WEBSITE_URL)
+
+
+@app.get("/status")
+def get_status():
+    if not latest_result:
+        return {"status": "Waiting for first check"}
+
+    return latest_result
